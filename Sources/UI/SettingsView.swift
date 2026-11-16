@@ -150,7 +150,7 @@ struct SettingsView: View {
 
     private var pianoSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            sectionTitle("Встроенный звук пианино")
+            sectionTitle("Родной звук пианино")
 
             settingRow("Звук пианино включён") {
                 Toggle("Звук пианино включён", isOn: localSoundBinding)

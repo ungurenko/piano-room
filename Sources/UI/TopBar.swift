@@ -4,19 +4,31 @@ struct TopBar: View {
     @Environment(AppState.self) private var state
     @Environment(\.openSettings) private var openSettings
 
-    var body: some View {
-        ZStack {
-            HStack(spacing: Theme.Space.group) {
-                Wordmark(size: 16)
-                Spacer(minLength: Theme.Space.group)
-                controls
-            }
+    /// Шапка сливается с заголовком окна: слева место под три кнопки окна.
+    private static let windowButtonsInset: CGFloat = 96
 
+    var body: some View {
+        HStack(spacing: Theme.Space.group) {
+            Wordmark(size: 16)
+            Spacer(minLength: Theme.Space.group)
             connectionStatus
+            Spacer(minLength: Theme.Space.group)
+            controls
         }
-        .padding(.horizontal, Theme.Layout.horizontalInset)
+        .background(WindowChrome())
+        .padding(.leading, Self.windowButtonsInset)
+        .padding(.trailing, Theme.Layout.horizontalInset)
         .frame(height: Theme.Layout.headerHeight)
-        .background(Theme.background)
+        .background {
+            // Окно двигается за пустое место шапки, а кнопки остаются кнопками.
+            Theme.background
+                .gesture(WindowDragGesture())
+                .simultaneousGesture(
+                    TapGesture(count: 2).onEnded {
+                        NSApp.keyWindow?.zoom(nil)
+                    }
+                )
+        }
         .overlay(alignment: .bottom) {
             Hairline()
         }
@@ -41,11 +53,11 @@ struct TopBar: View {
                     .font(Theme.ui(12.5, weight: .semibold))
                     .foregroundStyle(Theme.text)
                 Text("подключено")
-                    .font(Theme.ui(11.5))
+                    .font(Theme.ui(12))
                     .foregroundStyle(Theme.muted)
             } else {
                 Text("Пианино не подключено")
-                    .font(Theme.ui(11.5))
+                    .font(Theme.ui(12))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -94,7 +106,8 @@ struct TopBar: View {
         } label: {
             DeviceMenuLabel(name: state.outputDeviceName)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Аудиовыход")
@@ -118,30 +131,23 @@ private struct DeviceMenuLabel: View {
     @State private var isHovering = false
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 8) {
             Image(systemName: "speaker.wave.2")
                 .font(.system(size: 12, weight: .regular))
                 .foregroundStyle(Theme.muted)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Выход")
-                    .font(Theme.ui(8.5, weight: .medium))
-                    .tracking(0.4)
-                    .foregroundStyle(Theme.mutedSoft)
-                Text(name)
-                    .font(Theme.ui(10.5, weight: .medium))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: 138, alignment: .leading)
-            }
+            (Text("Выход: ").font(Theme.ui(12)).foregroundStyle(Theme.muted)
+                + Text(name).font(Theme.ui(12, weight: .medium)).foregroundStyle(Theme.text))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 220, alignment: .leading)
 
             Image(systemName: "chevron.down")
-                .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(Theme.mutedSoft)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(Theme.muted)
         }
-        .padding(.horizontal, 7)
-        .frame(height: 34)
+        .padding(.horizontal, 8)
+        .frame(height: 32)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isHovering ? Theme.hover : Color.clear)
@@ -151,7 +157,7 @@ private struct DeviceMenuLabel: View {
     }
 }
 
-// MARK: - Встроенный звук
+// MARK: - Родной звук пианино
 
 private struct LocalSoundToggle: View {
     let isOn: Bool
@@ -160,29 +166,39 @@ private struct LocalSoundToggle: View {
 
     @State private var isHovering = false
 
+    private var stateText: String {
+        guard isEnabled else { return "нужно пианино" }
+        return isOn ? "вкл" : "выкл"
+    }
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Text("Встроенный звук")
-                    .font(Theme.ui(10.5))
+                Text("Родной звук пианино")
+                    .font(Theme.ui(12))
                     .foregroundStyle(Theme.textSoft)
                     .lineLimit(1)
-                PillSwitch(isOn: isOn)
+                if isEnabled {
+                    PillSwitch(isOn: isOn)
+                }
+                Text(stateText)
+                    .font(Theme.ui(12))
+                    .foregroundStyle(Theme.muted)
+                    .lineLimit(1)
             }
             .padding(.horizontal, 8)
-            .frame(height: 34)
+            .frame(height: 32)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isHovering ? Theme.hover : Color.clear)
+                    .fill(isHovering && isEnabled ? Theme.hover : Color.clear)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.45)
-        .help("Встроенный звук пианино")
-        .accessibilityLabel("Встроенный звук пианино")
-        .accessibilityValue(isOn ? "Включено" : "Выключено")
+        .help(isEnabled ? "Родной звук цифрового пианино: включить или выключить" : "Подключите пианино, чтобы управлять его родным звуком")
+        .accessibilityLabel("Родной звук пианино")
+        .accessibilityValue(stateText)
     }
 }

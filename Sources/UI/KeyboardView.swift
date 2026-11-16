@@ -3,7 +3,6 @@ import SwiftUI
 struct KeyboardView: View {
     @Environment(AppState.self) private var state
 
-    private static let noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
     private static let blackClasses: Set<Int> = [1, 3, 6, 8, 10]
     private static let allNotes: [Int] = Array(21...108)
     private static let whiteNotes: [Int] = allNotes.filter { !blackClasses.contains($0 % 12) }
@@ -60,9 +59,9 @@ struct KeyboardView: View {
                 )
 
             if note % 12 == 0 {
-                Text("C\(note / 12 - 1)")
-                    .font(Theme.ui(8.5, weight: .medium))
-                    .foregroundStyle(Theme.mutedSoft)
+                Text(NoteLabel.text(UInt8(note)))
+                    .font(Theme.ui(12, weight: .medium))
+                    .foregroundStyle(Theme.muted)
                     .padding(.bottom, 6)
             }
         }
@@ -87,7 +86,7 @@ struct KeyboardView: View {
             }
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Self.noteNames[note % 12])\(note / 12 - 1)")
+        .accessibilityLabel(NoteLabel.text(UInt8(note)))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { state.noteFromScreen(UInt8(note)) }
         .animation(.easeOut(duration: 0.07), value: isActive)
@@ -118,7 +117,7 @@ struct KeyboardView: View {
                 }
             )
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(Self.noteNames[note % 12])\(note / 12 - 1)")
+            .accessibilityLabel(NoteLabel.text(UInt8(note)))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { state.noteFromScreen(UInt8(note)) }
             .animation(.easeOut(duration: 0.07), value: isActive)

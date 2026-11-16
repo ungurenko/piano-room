@@ -9,6 +9,7 @@ struct AllInstrumentsView: View {
 
     @State private var search = ""
     @State private var selectedCategory: GMCategory?
+    @FocusState private var searchFocused: Bool
 
     private var filtered: [Instrument] {
         InstrumentCatalog.all.filter { instrument in
@@ -37,6 +38,12 @@ struct AllInstrumentsView: View {
         .frame(width: 760, height: 700)
         .background(Theme.background)
         .onExitCommand { dismiss() }
+        .onAppear { searchFocused = true }
+    }
+
+    private func select(_ instrument: Instrument) {
+        state.selectInstrument(instrument)
+        dismiss()
     }
 
     // MARK: - Шапка
@@ -49,7 +56,7 @@ struct AllInstrumentsView: View {
                     .tracking(-0.4)
                     .foregroundStyle(Theme.text)
                 Text("4 фортепиано и 128 тембров General MIDI")
-                    .font(Theme.ui(11.5))
+                    .font(Theme.ui(12))
                     .foregroundStyle(Theme.muted)
             }
 
@@ -57,8 +64,8 @@ struct AllInstrumentsView: View {
 
             HStack(spacing: Theme.Space.related) {
                 Text("\(filtered.count) из \(InstrumentCatalog.all.count)")
-                    .font(Theme.ui(10.5, weight: .medium).monospacedDigit())
-                    .foregroundStyle(Theme.mutedSoft)
+                    .font(Theme.ui(12, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Theme.muted)
                     .fixedSize()
 
                 IconButton(systemName: "xmark", title: "Закрыть список инструментов") {
@@ -74,12 +81,16 @@ struct AllInstrumentsView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13))
-                .foregroundStyle(Theme.mutedSoft)
+                .foregroundStyle(Theme.muted)
 
             TextField("Найти инструмент", text: $search)
                 .textFieldStyle(.plain)
                 .font(Theme.ui(12.5))
                 .foregroundStyle(Theme.text)
+                .focused($searchFocused)
+                .onSubmit {
+                    if let first = filtered.first { select(first) }
+                }
                 .accessibilityLabel("Найти инструмент")
 
             if !search.isEmpty {
@@ -88,7 +99,7 @@ struct AllInstrumentsView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 12))
-                        .foregroundStyle(Theme.mutedSoft)
+                        .foregroundStyle(Theme.muted)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Очистить поиск")
@@ -128,7 +139,7 @@ struct AllInstrumentsView: View {
     private func chip(title: String, isActive: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(Theme.ui(11.5, weight: isActive ? .medium : .regular))
+                .font(Theme.ui(12, weight: isActive ? .medium : .regular))
                 .foregroundStyle(isActive ? Color.white : Theme.muted)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -154,10 +165,10 @@ struct AllInstrumentsView: View {
                     CatalogRow(
                         instrument: instrument,
                         catalogIndex: InstrumentCatalog.all.firstIndex { $0.id == instrument.id } ?? 0,
-                        isActive: state.currentInstrument.id == instrument.id
+                        isActive: state.currentInstrument.id == instrument.id,
+                        isEnterTarget: !search.isEmpty && instrument.id == filtered.first?.id
                     ) {
-                        state.selectInstrument(instrument)
-                        dismiss()
+                        select(instrument)
                     }
                 }
             }
@@ -173,7 +184,7 @@ struct AllInstrumentsView: View {
         VStack(spacing: Theme.Space.tight) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 20))
-                .foregroundStyle(Theme.mutedSoft)
+                .foregroundStyle(Theme.muted)
                 .padding(.bottom, Theme.Space.tight)
 
             Text("Ничего не нашлось")
@@ -181,7 +192,7 @@ struct AllInstrumentsView: View {
                 .foregroundStyle(Theme.text)
 
             Text("Попробуй другое слово или сбрось фильтр")
-                .font(Theme.ui(11.5))
+                .font(Theme.ui(12))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
 
@@ -203,13 +214,15 @@ private struct CatalogRow: View {
     /// Индекс в полном каталоге, а не в отфильтрованном списке.
     let catalogIndex: Int
     let isActive: Bool
+    /// Строка, которую выберет Enter в поле поиска.
+    var isEnterTarget = false
     let action: () -> Void
 
     @State private var isHovering = false
 
     private var rowBackground: Color {
         if isActive { return Theme.accentWash }
-        return isHovering ? Theme.hover : Color.clear
+        return isHovering || isEnterTarget ? Theme.hover : Color.clear
     }
 
     var body: some View {
@@ -217,8 +230,8 @@ private struct CatalogRow: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Text(String(format: "%03d", catalogIndex + 1))
-                        .font(Theme.ui(9.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(Theme.mutedSoft)
+                        .font(Theme.ui(12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(Theme.muted)
                         .frame(width: 32, alignment: .leading)
 
                     Text(instrument.name)
@@ -229,8 +242,8 @@ private struct CatalogRow: View {
                     Spacer(minLength: Theme.Space.control)
 
                     Text(instrument.category.rawValue)
-                        .font(Theme.ui(10))
-                        .foregroundStyle(Theme.mutedSoft)
+                        .font(Theme.ui(12))
+                        .foregroundStyle(Theme.muted)
                         .lineLimit(1)
 
                     // Место под галочку зарезервировано всегда, чтобы колонка
@@ -240,9 +253,13 @@ private struct CatalogRow: View {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(Theme.accent)
+                        } else if isEnterTarget {
+                            Image(systemName: "return")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(Theme.muted)
                         }
                     }
-                    .frame(width: 12)
+                    .frame(width: 16)
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 46)

@@ -13,32 +13,10 @@ struct ContentView: View {
                 TopBar()
 
                 GeometryReader { geometry in
-                    let keyboardHeight = min(
-                        Theme.Layout.keyboardMaxHeight,
-                        max(
-                            Theme.Layout.keyboardMinHeight,
-                            geometry.size.height * Theme.Layout.keyboardRatio
-                        )
-                    )
-
-                    VStack(spacing: Theme.Layout.keyboardGap) {
-                        HStack(alignment: .top, spacing: Theme.Layout.columnGap) {
-                            InstrumentsPanel()
-                                .frame(width: Theme.Layout.instrumentsWidth)
-                            StageView()
-                            EffectsPanel()
-                                .frame(width: Theme.Layout.effectsWidth)
-                        }
-                        .frame(maxHeight: .infinity)
-
-                        KeyboardView()
-                            .frame(height: keyboardHeight)
-                    }
-                    .padding(.horizontal, Theme.Layout.horizontalInset)
-                    .padding(.top, Theme.Layout.bodyTop)
-                    .padding(.bottom, Theme.Layout.bodyBottom)
+                    mainColumn(height: geometry.size.height)
                 }
             }
+            .ignoresSafeArea(.container, edges: .top)
 
             if state.isStarting {
                 StartingOverlay()
@@ -52,6 +30,30 @@ struct ContentView: View {
             AllInstrumentsView()
                 .environment(state)
         }
+    }
+
+    /// Карточки, педали и строка игры занимают свою высоту, клавиатура берёт остальное.
+    /// Если и ей уже много, лишнее место расходится по промежуткам между блоками.
+    private func mainColumn(height: CGFloat) -> some View {
+        let layout = Theme.Layout.self
+        let cardsHeight = layout.cardHeight * 2 + layout.cardGap
+        let gaps = layout.sectionGap * 3
+        let fixed = cardsHeight + layout.pedalHeight + layout.playStripHeight
+        let free = height - layout.bodyTop - layout.bodyBottom - fixed - gaps
+        let keyboardHeight = min(layout.keyboardMaxHeight, max(layout.keyboardMinHeight, free))
+        let extraGap = max(0, free - keyboardHeight) / 3
+
+        return VStack(spacing: layout.sectionGap + extraGap) {
+            InstrumentGrid()
+            EffectsBoard()
+            PlayStrip()
+            KeyboardView()
+                .frame(height: keyboardHeight)
+        }
+        .padding(.horizontal, layout.horizontalInset)
+        .padding(.top, layout.bodyTop)
+        .padding(.bottom, layout.bodyBottom)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -77,7 +79,7 @@ private struct StartingOverlay: View {
                     .padding(.top, 2)
 
                 Text("Загружаем звук, это займёт пару секунд")
-                    .font(Theme.ui(11.5))
+                    .font(Theme.ui(12))
                     .foregroundStyle(Theme.muted)
             }
         }
@@ -121,14 +123,14 @@ private struct ErrorOverlay: View {
                         openSettings()
                     }
                     .buttonStyle(.plain)
-                    .font(Theme.ui(11.5))
+                    .font(Theme.ui(12))
                     .foregroundStyle(Theme.muted)
 
                     Button("Закрыть") {
                         state.startupError = nil
                     }
                     .buttonStyle(.plain)
-                    .font(Theme.ui(11.5))
+                    .font(Theme.ui(12))
                     .foregroundStyle(Theme.muted)
                 }
                 .padding(.top, 6)

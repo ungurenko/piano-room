@@ -51,6 +51,8 @@ final class AudioEngine: @unchecked Sendable {
         set { errorHandler.withLock { $0 = newValue } }
     }
     var isReady: Bool { ready.load(ordering: .acquiring) }
+    /// Уровень выхода для индикатора громкости.
+    var levelMeter: LevelMeter { core.levelMeter }
 
     init() {
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange,
@@ -267,6 +269,7 @@ fileprivate final class AudioEngineCore {
     // MARK: - Узлы
 
     private let engine = AVAudioEngine()
+    let levelMeter = LevelMeter()
     var notificationObject: AVAudioEngine { engine }
     func recoverConfiguration() throws {
         guard isReady, isRunning, !engine.isRunning else { return }
@@ -479,18 +482,18 @@ fileprivate final class AudioEngineCore {
         updateMixLevels()
         updateOutputGain()
 
-        // Измеритель уровня нужен только для диагностического запуска.
-        if ProcessInfo.processInfo.arguments.contains("--test-note") {
-            startLevelMonitor()
-        }
+        startLevelMonitor()
         logger.info("Движок запущен, выход: \(self.outputDeviceName, privacy: .public), буфер: \(self.bufferFrameSize) кадров")
     }
 
-    /// Диагностика: пишет в журнал пиковый уровень сигнала, чтобы видеть, доходит ли звук.
+    /// Тап на общем микшере: пиковый уровень для индикатора. С флагом `--test-note`
+    /// ещё пишет уровень в журнал, чтобы видеть, доходит ли звук.
     private func startLevelMonitor() {
         guard levelTapInstalled == false else { return }
         levelTapInstalled = true
-        masterMixer.installTap(onBus: 0, bufferSize: 2048, format: nil) { buffer, _ in
+        let meter = levelMeter
+        let logsLevel = ProcessInfo.processInfo.arguments.contains("--test-note")
+        masterMixer.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in
             guard let channels = buffer.floatChannelData else { return }
             let frames = Int(buffer.frameLength)
             guard frames > 0 else { return }
@@ -498,11 +501,12 @@ fileprivate final class AudioEngineCore {
             let channelCount = Int(buffer.format.channelCount)
             for channel in 0..<channelCount {
                 let data = channels[channel]
-                for frame in stride(from: 0, to: frames, by: 8) {
+                for frame in stride(from: 0, to: frames, by: 4) {
                     peak = max(peak, abs(data[frame]))
                 }
             }
-            if peak > 0.0008 {
+            meter.record(peak)
+            if logsLevel, peak > 0.0008 {
                 logger.info("Уровень сигнала: \(Double(peak), privacy: .public)")
             }
         }
