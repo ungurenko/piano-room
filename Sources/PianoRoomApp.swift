@@ -17,7 +17,7 @@ struct PianoRoomApp: App {
             ContentView()
                 .environment(state)
                 .preferredColorScheme(.light)
-                .frame(minWidth: 1080, minHeight: 760)
+                .frame(minWidth: Theme.Layout.windowMinWidth, minHeight: Theme.Layout.minContentHeight)
                 .task {
                     if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
                        ProcessInfo.processInfo.environment["PIANOROOM_TESTING"] != "1" {
@@ -30,8 +30,15 @@ struct PianoRoomApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
+        .defaultSize(width: Theme.Layout.windowDefaultWidth, height: Theme.Layout.windowDefaultHeight)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandMenu("Инструменты") {
+                Button("Найти инструмент…") {
+                    state.showAllInstruments = true
+                }
+                .keyboardShortcut("k", modifiers: .command)
+            }
         }
 
         Settings {

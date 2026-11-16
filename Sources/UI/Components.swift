@@ -105,42 +105,185 @@ struct MinimalFader: View {
     }
 }
 
-// MARK: - Точечный переключатель эффекта
+// MARK: - Круглая ручка
 
-/// Кружок 16 pt: контур — эффект выключен, красная точка — включён.
-struct EffectDotToggle: View {
-    let isOn: Bool
-    let title: String
-    let action: () -> Void
+/// Кольцо 270° с числом внутри. Тянется вверх-вниз, двойной клик возвращает значение по умолчанию,
+/// действия VoiceOver двигают значение на 5 %.
+struct RingKnob: View {
+    @Binding var value: Double
+    var defaultValue: Double
+    var isEnabled = true
+    var title: String
+    var size: CGFloat = 76
+
+    @State private var dragStartValue: Double?
+    @State private var isHovering = false
+
+    private static let sweep = 0.75
+    private static let startAngle = 135.0
+    /// Сколько пунктов тянуть мышью от нуля до единицы.
+    private static let dragRange: Double = 200
+    private static let step = 0.05
+
+    private var lineWidth: CGFloat { 6 }
+    private var isDragging: Bool { dragStartValue != nil }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .trim(from: 0, to: Self.sweep)
+                .stroke(Theme.line, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(Self.startAngle))
+
+            Circle()
+                .trim(from: 0, to: Self.sweep * min(max(value, 0), 1))
+                .stroke(arcColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(Self.startAngle))
+
+            Text("\(Int((min(max(value, 0), 1) * 100).rounded()))")
+                .font(Theme.ui(20, weight: .semibold))
+                .foregroundStyle(isEnabled ? Theme.text : Theme.muted)
+                .monospacedDigit()
+        }
+        .padding(lineWidth / 2)
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+        .opacity(isEnabled ? 1 : 0.6)
+        .onHover { isHovering = $0 }
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { gesture in
+                    guard isEnabled else { return }
+                    let start = dragStartValue ?? value
+                    dragStartValue = start
+                    value = Self.clamp(start - gesture.translation.height / Self.dragRange)
+                }
+                .onEnded { _ in dragStartValue = nil }
+        )
+        .simultaneousGesture(
+            TapGesture(count: 2).onEnded {
+                guard isEnabled else { return }
+                value = defaultValue
+            }
+        )
+        .pointerStyle(isEnabled ? .rowResize : .default)
+        .help("\(title): тяните вверх и вниз, двойной клик возвращает исходное")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue("\(Int((value * 100).rounded())) процентов")
+        .accessibilityAdjustableAction { direction in
+            guard isEnabled else { return }
+            switch direction {
+            case .increment: value = Self.clamp(value + Self.step)
+            case .decrement: value = Self.clamp(value - Self.step)
+            @unknown default: break
+            }
+        }
+    }
+
+    private var arcColor: Color {
+        guard isEnabled else { return Theme.mutedSoft.opacity(0.6) }
+        return isDragging || isHovering ? Theme.accentDeep : Theme.accent
+    }
+
+    private static func clamp(_ value: Double) -> Double {
+        min(max(value, 0), 1)
+    }
+}
+
+// MARK: - Вертикальный ползунок
+
+/// Вертикальный ползунок для эквалайзера. Метка посередине показывает «ровно».
+struct VerticalFader: View {
+    @Binding var value: Double
+    var title: String
+    var isEnabled = true
+    var centerMark = true
+
+    private let trackWidth: CGFloat = 4
+    private let thumbSize: CGFloat = 16
 
     @State private var isHovering = false
 
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle()
-                    .fill(isHovering ? Theme.hover : Color.clear)
-                    .frame(width: 22, height: 22)
+        GeometryReader { geometry in
+            let height = max(1, geometry.size.height)
+            let travel = max(1, height - thumbSize)
+            let thumbY = (1 - min(max(value, 0), 1)) * travel
 
-                Circle()
-                    .strokeBorder(isOn ? Theme.accent : Color(hex: 0xC9C9D2), lineWidth: 1.5)
-                    .frame(width: 14, height: 14)
+            ZStack(alignment: .top) {
+                Capsule()
+                    .fill(Theme.line)
+                    .frame(width: trackWidth, height: height)
+                    .frame(maxWidth: .infinity)
 
-                if isOn {
-                    Circle()
-                        .fill(Theme.accent)
-                        .frame(width: 7, height: 7)
+                if centerMark {
+                    Rectangle()
+                        .fill(Theme.mutedSoft)
+                        .frame(width: 12, height: 1)
+                        .offset(y: thumbSize / 2 + travel / 2)
+                        .frame(maxWidth: .infinity)
                 }
+
+                Circle()
+                    .fill(Color.white)
+                    .overlay(
+                        Circle().strokeBorder(thumbColor, lineWidth: 2)
+                    )
+                    .frame(width: thumbSize, height: thumbSize)
+                    .shadow(color: .black.opacity(0.10), radius: 1.5, x: 0, y: 1)
+                    .offset(y: thumbY)
+                    .frame(maxWidth: .infinity)
             }
-            .frame(width: 22, height: 22)
-            .contentShape(Circle())
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        guard isEnabled else { return }
+                        let ratio = (gesture.location.y - thumbSize / 2) / travel
+                        value = min(max(1 - Double(ratio), 0), 1)
+                    }
+            )
         }
-        .buttonStyle(.plain)
+        .opacity(isEnabled ? 1 : 0.6)
         .onHover { isHovering = $0 }
-        .help(isOn ? "Выключить эффект" : "Включить эффект")
-        .accessibilityLabel(title)
-        .accessibilityValue(isOn ? "Включено" : "Выключено")
-        .accessibilityAddTraits(.isButton)
+        .pointerStyle(isEnabled ? .rowResize : .default)
+        .accessibilityRepresentation {
+            Slider(value: $value, in: 0...1) {
+                Text(title)
+            }
+            .labelsHidden()
+            .accessibilityLabel(title)
+        }
+    }
+
+    private var thumbColor: Color {
+        guard isEnabled else { return Theme.mutedSoft }
+        return isHovering ? Theme.accentDeep : Theme.accent
+    }
+
+}
+
+// MARK: - Индикатор уровня
+
+/// Вертикальная полоска: показывает, как громко звучит выход прямо сейчас.
+struct LevelMeterView: View {
+    /// От 0 до 1.
+    let level: Double
+
+    var body: some View {
+        let value = min(1, max(0, level))
+        GeometryReader { geometry in
+            ZStack(alignment: .bottom) {
+                Capsule().fill(Theme.line)
+                Capsule()
+                    .fill(value > 0.92 ? Theme.accent : Theme.success)
+                    .frame(height: geometry.size.height * value)
+            }
+        }
+        .frame(width: 8)
+        .animation(.linear(duration: 0.05), value: value)
+        .accessibilityHidden(true)
     }
 }
 
@@ -210,7 +353,7 @@ struct OutlinePillButton: View {
                         .font(.system(size: 9, weight: .bold))
                 }
                 Text(title)
-                    .font(Theme.ui(11.5, weight: .medium))
+                    .font(Theme.ui(12, weight: .medium))
             }
             .foregroundStyle(isHovering ? Color.white : Theme.text)
             .padding(.horizontal, 14)

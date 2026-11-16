@@ -66,6 +66,8 @@ final class AppState {
     var outputDeviceName = "Системный вывод"
     var effects = EffectUIState()
     var masterVolume: Double = 0.72
+    /// Уровень выхода от 0 до 1 для индикатора громкости, от −60 дБ до 0 дБ.
+    var outputLevel: Double = 0
     var localSoundMuted = false
 
     // MARK: - Запуск
@@ -112,6 +114,9 @@ final class AppState {
             self.isReady = false
             self.startupError = message
             self.restorePianoSound()
+        }
+        engine.levelMeter.onLevelChange = { [weak self] level in
+            Task { @MainActor in self?.outputLevel = level }
         }
         setupAudio()
     }
